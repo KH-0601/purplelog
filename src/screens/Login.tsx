@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabase'
+import { changePassword } from '../lib/cloud'
 
 /** Email + password sign-in for the Supabase-backed (PWA) build. */
 export default function Login({ onDone, message }: { onDone: () => void; message?: string }) {
@@ -36,10 +37,15 @@ export default function Login({ onDone, message }: { onDone: () => void; message
     }
   }
   async function reset() {
-    if (!email) return
     setErr(null)
+    setInfo(null)
+    if (!email) {
+      setErr(t('login.resetNeedEmail'))
+      return
+    }
     const { error } = await supabase().auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })
-    setInfo(error ? error.message : t('login.resetSent'))
+    if (error) setErr(error.message)
+    else setInfo(t('login.resetSentLong'))
   }
 
   return (
@@ -58,6 +64,53 @@ export default function Login({ onDone, message }: { onDone: () => void; message
       {mode === 'in' && <button className="btn sec sm" style={{ marginTop: 8 }} onClick={reset}>{t('login.forgot')}</button>}
       {err && <div className="note" style={{ color: 'var(--warn)', marginTop: 8 }}>{err}</div>}
       {info && <div className="note" style={{ marginTop: 8 }}>{info}</div>}
+    </div>
+  )
+}
+
+/** New password, entered twice. Shown after a reset-email link, and from Settings while signed in. */
+export function NewPassword({ intro, onDone, onCancel }: { intro?: string; onDone: () => void; onCancel?: () => void }) {
+  const { t } = useTranslation()
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+
+  async function save() {
+    setErr(null)
+    if (pw !== pw2) {
+      setErr(t('login.newPwMismatch'))
+      return
+    }
+    setBusy(true)
+    const e = await changePassword(pw)
+    setBusy(false)
+    if (e) setErr(e)
+    else {
+      setDone(true)
+      setPw('')
+      setPw2('')
+    }
+  }
+
+  if (done)
+    return (
+      <div>
+        <div className="note" style={{ marginBottom: 8 }}>{t('login.newPwDone')}</div>
+        <button className="btn sm" onClick={onDone}>OK</button>
+      </div>
+    )
+  return (
+    <div>
+      {intro && <div className="note" style={{ marginBottom: 10 }}>{intro}</div>}
+      <div className="field"><span className="k">{t('login.newPw')}</span><input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+      <div className="field"><span className="k">{t('login.newPwAgain')}</span><input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <button className="btn" style={{ flex: 1 }} disabled={busy || pw.length < 6 || !pw2} onClick={save}>{t('login.newPwSave')}</button>
+        {onCancel && <button className="btn sec" onClick={onCancel}>{t('btn.cancel')}</button>}
+      </div>
+      {err && <div className="note" style={{ color: 'var(--warn)', marginTop: 8 }}>{err}</div>}
     </div>
   )
 }

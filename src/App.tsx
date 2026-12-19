@@ -20,9 +20,9 @@ import DevCommunity from './screens/DevCommunity'
 import DevDog from './screens/DevDog'
 import AddRecord from './screens/AddRecord'
 import DoseAlerts from './screens/DoseAlerts'
-import Login from './screens/Login'
+import Login, { NewPassword } from './screens/Login'
 import PressurePage from './screens/Pressure'
-import { startSupabase } from './lib/cloud'
+import { dismissLinkExpired, endRecovery, startSupabase } from './lib/cloud'
 
 /** Dog switcher: one large button per dog, always visible under the title. */
 function DogBar({ current, onAdd }: { current?: string; onAdd: () => void }) {
@@ -108,6 +108,15 @@ export default function App() {
       </header>
       <DogBar current={dog?.id} onAdd={() => nav('/settings')} />
       <main className="main">
+        {cloud.backend === 'supabase' && cloud.recovery && cloud.status !== 'login' && cloud.status !== 'init' && (
+          <div className="card" style={{ marginTop: 20 }}>
+            <h3 style={{ margin: '0 0 6px' }}>{t('login.newPwTitle')}</h3>
+            <NewPassword intro={t('login.newPwIntro')} onDone={endRecovery} onCancel={endRecovery} />
+          </div>
+        )}
+        {cloud.backend === 'supabase' && cloud.linkExpired && cloud.status === 'login' && (
+          <div className="alert" style={{ marginTop: 20 }} onClick={dismissLinkExpired}>{t('login.linkExpired')}</div>
+        )}
         {cloud.backend === 'supabase' && cloud.status === 'login' && <Login onDone={() => void startSupabase()} />}
         {cloud.backend === 'supabase' && cloud.status === 'readonly' && cloud.lastError && <div className="alert">{t('login.notAllowed')}</div>}
         {!dog && cloud.status !== 'login' && (

@@ -38,9 +38,18 @@ interface CloudState {
   canWrite: boolean | null
   pending: number
   lastError?: string
+  /** opened from a password-reset email: ask for a new password */
+  recovery?: boolean
+  /** the reset link in the URL was invalid or expired */
+  linkExpired?: boolean
 }
 
-let state: CloudState = { backend: 'none', status: 'init', userId: null, userEmail: null, isOwner: false, canWrite: null, pending: 0 }
+// Read the email-link result before the Supabase client clears it from the URL.
+const urlHash = typeof location === 'undefined' ? '' : location.hash
+const recoveryInUrl = /(^#|&)type=recovery(&|$)/.test(urlHash)
+const linkErrorInUrl = /(^#|&)error(_code)?=/.test(urlHash)
+
+let state: CloudState = { backend: 'none', status: 'init', userId: null, userEmail: null, isOwner: false, canWrite: null, pending: 0, recovery: recoveryInUrl, linkExpired: linkErrorInUrl }
 const listeners = new Set<() => void>()
 function setState(p: Partial<CloudState>) {
   state = { ...state, ...p }
@@ -280,6 +289,15 @@ export async function startSupabase(): Promise<void> {
     setState({ status: 'error', lastError: String((e as Error)?.message ?? e) })
   }
 }
+export const endRecovery = () => setState({ recovery: false })
+export const dismissLinkExpired = () => setState({ linkExpired: false })
+
+/** Sets a new password for the signed-in user (after a reset link, or from Settings). */
+export async function changePassword(password: string): Promise<string | null> {
+  const { error } = await supabase().auth.updateUser({ password })
+  return error ? error.message : null
+}
+
 export async function signOut() {
   unsubscribe?.()
   unsubscribe = null
@@ -301,9 +319,12 @@ export async function initCloud() {
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
           if (state.status === 'login') void startSupabase()
         }
-        if (event === 'SIGNED_OUT') setState({ status: 'login', userId: null, userEmail: null })
+        if (event === 'PASSWORD_RECOVERY') setState({ recovery: true, linkExpired: false })
+        if (event === 'SIGNED_OUT') setState({ status: 'login', userId: null, userEmail: null, recovery: false })
       })
       await startSupabase()
+      // a failed email link leaves "#error=..." in the URL, which is not a route: go home
+      if (location.hash && !location.hash.startsWith('#/')) location.hash = '/'
       window.addEventListener('online', () => void resync())
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void resync() })
       return

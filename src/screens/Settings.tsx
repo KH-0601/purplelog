@@ -12,6 +12,7 @@ import { DOG_PALETTE, dogColorMap } from '../lib/dogColor'
 import { invokeFunction } from '../lib/supabase'
 import { DEFAULT_CAUTION_DROP, DEFAULT_LEAD_HOURS, DEFAULT_RISE, DEFAULT_SLIGHT_DROP, DEFAULT_WARN_DROP } from '../lib/pressure'
 import DogPhoto from './DogPhoto'
+import { NewPassword } from './Login'
 import { GENERICS, PATTERN_COLORS, dogPatterns } from './shared'
 import { useDrugs } from '../lib/useData'
 import { currentUserId } from '../lib/cloud'
@@ -34,6 +35,7 @@ export default function Settings() {
   const [pushErr, setPushErr] = useState<string | null>(null)
   const drugs = useDrugs()
   const [newDrug, setNewDrug] = useState('')
+  const [changingPw, setChangingPw] = useState(false)
   async function addDrug() {
     const name = newDrug.trim()
     if (!name) return
@@ -150,6 +152,14 @@ export default function Settings() {
         {cloud.lastError && <div className="note">{cloud.lastError}</div>}
         {cloud.backend === 'supabase' && cloud.userEmail && (
           <div className="row"><span className="grow note">{t('login.signedInAs')}: {cloud.userEmail}</span><button className="btn sec sm" onClick={() => void signOut()}>{t('login.signOut')}</button></div>
+        )}
+        {cloud.backend === 'supabase' && cloud.userEmail && !changingPw && (
+          <button className="btn sec sm" style={{ marginTop: 6 }} onClick={() => setChangingPw(true)}>{t('login.changePw')}</button>
+        )}
+        {cloud.backend === 'supabase' && cloud.userEmail && changingPw && (
+          <div style={{ marginTop: 8 }}>
+            <NewPassword onDone={() => setChangingPw(false)} onCancel={() => setChangingPw(false)} />
+          </div>
         )}
         <div className="note">{cloud.status === 'local' ? t('cloud.localNote') : t('cloud.sharedNote')}</div>
       </div>
